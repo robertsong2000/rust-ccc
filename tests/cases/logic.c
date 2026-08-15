@@ -1,0 +1,33 @@
+int main() {
+  int cnt = 0;
+  int t = 1;
+  int r = (t && (cnt = cnt + 1));
+  if (cnt != 1) return 1;
+  int f = 0;
+  r = (f || (cnt = cnt + 10));
+  if (cnt != 11) return 2;
+  r = (f && (cnt = 100));
+  if (cnt != 11) return 3;
+  r = (t || (cnt = 200));
+  if (cnt != 11) return 4;
+  if (!(1 < 2)) return 5;
+  if (!(2 <= 2)) return 6;
+  if (!(3 > 2)) return 7;
+  if (!(2 >= 3 == 0)) return 8;
+  int a = 5;
+  a += 3; if (a != 8) return 9;
+  a -= 2; if (a != 6) return 10;
+  a *= 4; if (a != 24) return 11;
+  a /= 6; if (a != 4) return 12;
+  a <<= 3; if (a != 32) return 13;
+  a >>= 2; if (a != 8) return 14;
+  int b = a++;
+  if (b != 8 || a != 9) return 15;
+  b = ++a;
+  if (b != 10 || a != 10) return 16;
+  b = a--;
+  if (b != 10 || a != 9) return 17;
+  b = --a;
+  if (b != 8 || a != 8) return 18;
+  return 0;
+}

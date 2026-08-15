@@ -29,11 +29,13 @@ fn main() {
     let mut inputs: Vec<String> = Vec::new();
     let mut output = String::from("a.out");
     let mut emit_asm = false;
+    let mut verbose = false;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
             "-o" => { i += 1; output = args.get(i).cloned().unwrap_or_else(|| "a.out".into()); }
             "-S" => emit_asm = true,
+            "-v" | "--verbose" => verbose = true,
             "-c" => {
                 // compile only: produce .o
                 let _ = &args[i];
@@ -71,13 +73,18 @@ fn main() {
             Err(e) => { eprintln!("preproc error: {}", e); std::process::exit(1); }
         }
     }
-    if let Err(e) = run(&inputs, &output, emit_asm) {
+    let t0 = std::time::Instant::now();
+    if let Err(e) = run(&inputs, &output, emit_asm, verbose) {
         eprintln!("ccc: error: {}", e);
         std::process::exit(1);
     }
+    if verbose {
+        eprintln!("ccc: total time: {:.1}ms", t0.elapsed().as_secs_f64() * 1000.0);
+    }
 }
 
-fn run(inputs: &[String], output: &str, emit_asm: bool) -> Result<(), String> {
+fn run(inputs: &[String], output: &str, emit_asm: bool, verbose: bool) -> Result<(), String> {
+    let t_pre = std::time::Instant::now();
     // preprocess all inputs into one token stream (single TU expected)
     let mut all_toks = Vec::new();
     for input in inputs {
@@ -92,17 +99,36 @@ fn run(inputs: &[String], output: &str, emit_asm: bool) -> Result<(), String> {
         }
         all_toks.extend(t);
     }
+    if verbose {
+        eprintln!("ccc: preprocess: {} tokens in {:.1}ms", all_toks.len(), t_pre.elapsed().as_secs_f64() * 1000.0);
+    }
+    let t_parse = std::time::Instant::now();
     let p = parser::parse(all_toks)?;
-    // convert call args using parser helper info (applied in a second pass)
+    if verbose {
+        eprintln!("ccc: parse: {} globals, {} functions, {} struct defs, {} strings in {:.1}ms",
+            p.globals.len(), p.funcs.len(), p.structs.len(), p.strings.len(),
+            t_parse.elapsed().as_secs_f64() * 1000.0);
+    }
+    let t_gen = std::time::Instant::now();
     let asm = codegen::generate(&p);
+    if verbose {
+        eprintln!("ccc: codegen: {} lines of asm in {:.1}ms",
+            asm.lines().count(), t_gen.elapsed().as_secs_f64() * 1000.0);
+    }
 
     let asm_file = std::env::temp_dir().join(format!("ccc{}.s", std::process::id()));
     std::fs::write(&asm_file, &asm).map_err(|e| e.to_string())?;
+    if verbose {
+        eprintln!("ccc: asm written to {}", asm_file.display());
+    }
     if emit_asm {
         std::fs::copy(&asm_file, output).map_err(|e| e.to_string())?;
         return Ok(());
     }
     // assemble + link with clang (allowed: assembler/linker use only)
+    if verbose {
+        eprintln!("ccc: assembling + linking: clang {} -o {}", asm_file.display(), output);
+    }
     let st = Command::new("clang")
         .args([&asm_file.to_string_lossy(), "-o", output])
         .status()
